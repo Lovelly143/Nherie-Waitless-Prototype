@@ -42,6 +42,53 @@ function getLevelColorClass(level) {
 const lvC = getLevelColorClass; // Backward-compatible alias
 
 /**
+ * Compact (i) Info Popover Button for on-demand explanations
+ */
+function InfoTip({ title = '', text = '', items = null, align = 'left' }) {
+  const [open, setOpen] = useState(false);
+
+  return h(
+    'span',
+    { className: 'info-tip' },
+    h(
+      'button',
+      {
+        type: 'button',
+        className: `info-tip-btn${open ? ' is-open' : ''}`,
+        'aria-label': title || 'More information',
+        'aria-expanded': open,
+        onClick: (e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        },
+        onKeyDown: (e) => {
+          if (e.key === 'Escape') setOpen(false);
+        },
+      },
+      h(Icons.Info, { size: 13 })
+    ),
+    open &&
+      h(
+        'div',
+        {
+          className: `info-tip-pop${align === 'right' ? ' is-right' : ''}`,
+          role: 'dialog',
+          onClick: (e) => e.stopPropagation(),
+        },
+        title && h('b', { className: 'info-tip-title' }, title),
+        text && h('div', { className: 'info-tip-text' }, text),
+        Array.isArray(items) &&
+          items.length > 0 &&
+          h(
+            'ul',
+            { className: 'info-tip-list' },
+            items.map((item, idx) => h('li', { key: idx }, item))
+          )
+      )
+  );
+}
+
+/**
  * ETA summary card displaying arrival estimations and congestion delays
  */
 function EtaCard({ rid = 'all' }) {
@@ -56,7 +103,15 @@ function EtaCard({ rid = 'all' }) {
     h(
       'h3',
       null,
-      h('span', null, 'ETA with Traffic Congestion'),
+      h(
+        'span',
+        { className: 'row', style: { gap: 6 } },
+        'ETA Overview',
+        h(InfoTip, {
+          title: 'Simulated ETA',
+          text: 'Estimated arrival uses simulated vehicle GPS pings and corridor traffic multipliers.',
+        })
+      ),
       h('span', { className: 'tag' }, 'SIMULATED')
     ),
     routes.map((route) => {
@@ -70,14 +125,18 @@ function EtaCard({ rid = 'all' }) {
         .sort((a, b) => a.e.adj - b.e.adj)[0];
 
       const traffic = getRouteTrafficFactor(state, route.id);
+      const delayStr =
+        nextVehicleArrival && nextVehicleArrival.e.f > 1
+          ? ` (+${formatMinutes(nextVehicleArrival.e.adj - nextVehicleArrival.e.base)} traffic)`
+          : '';
 
       return h(
         'div',
         {
           key: route.id,
           style: {
-            marginBottom: 10,
-            padding: '10px 12px',
+            marginBottom: 8,
+            padding: '8px 10px',
             background: 'var(--surface-subtle)',
             borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--border-subtle)',
@@ -86,32 +145,21 @@ function EtaCard({ rid = 'all' }) {
         h(
           'div',
           { className: 'row', style: { justifyContent: 'space-between' } },
-          h('b', { style: { fontSize: 13, color: 'var(--tx-primary)' } }, route.name),
+          h('b', { style: { fontSize: 12.5, color: 'var(--tx-primary)' } }, route.name),
           traffic.lv &&
             h(Badge, { c: getLevelColorClass(traffic.lv) }, `${traffic.lv} traffic`)
         ),
         h(
           'div',
-          { className: 'mu', style: { marginTop: 4 } },
+          { className: 'mu', style: { marginTop: 3 } },
           nextVehicleArrival
-            ? `Next unit ${nextVehicleArrival.v.unit} arrives at ${targetStop.n} in ${formatMinutes(
+            ? `${nextVehicleArrival.v.unit} → ${targetStop.n} · ${formatMinutes(
                 nextVehicleArrival.e.adj
-              )}. ${
-                nextVehicleArrival.e.f > 1
-                  ? `Due to ${traffic.lv.toLowerCase()} traffic congestion, this adds +${formatMinutes(
-                      nextVehicleArrival.e.adj - nextVehicleArrival.e.base
-                    )} (${formatMinutes(nextVehicleArrival.e.base)} in normal flow).`
-                  : 'No traffic delay reported on this stretch.'
-              }`
-            : 'ETA unavailable: no operating vehicle currently reporting fresh telemetry.'
+              )}${delayStr}`
+            : 'No fresh telemetry'
         )
       );
-    }),
-    h(
-      'div',
-      { className: 'mu' },
-      'Estimates use simulated traffic and vehicle telemetry, not live predictions.'
-    )
+    })
   );
 }
 
@@ -221,7 +269,15 @@ function FareSettings() {
     h(
       'h3',
       null,
-      h('span', null, 'Cooperative Fare Matrix Settings'),
+      h(
+        'span',
+        { className: 'row', style: { gap: 6 } },
+        'Fare Matrix',
+        h(InfoTip, {
+          title: 'Fare Matrix Sync',
+          text: 'Changes update regular and 20% discounted fares across Commuter and Reconciliation views instantly.',
+        })
+      ),
       h('span', { className: 'tag' }, 'PUVMP')
     ),
     h(
@@ -271,14 +327,9 @@ function FareSettings() {
           return h(
             'div',
             { key: route.id, className: 'mu' },
-            `• ${route.name}: ₱${fullFare.reg} regular, ₱${fullFare.dis} discounted (${fullFare.km.toFixed(1)} km)`
+            `• ${route.name}: ₱${fullFare.reg} reg / ₱${fullFare.dis} disc (${fullFare.km.toFixed(1)} km)`
           );
         })
-    ),
-    h(
-      'div',
-      { className: 'mu', style: { marginTop: 8 } },
-      'Adjusted fare parameters synchronize instantly across all Commuter apps. Demo rates.'
     )
   );
 }
@@ -932,6 +983,7 @@ window.WaitLessShared = {
   B,
   getLevelColorClass,
   lvC,
+  InfoTip,
   EtaCard,
   FareCard,
   FareSettings,

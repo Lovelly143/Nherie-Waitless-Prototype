@@ -252,6 +252,275 @@ function calculateFare(state, route, startProgress, endProgress) {
 }
 const fareFor = calculateFare; // Backward-compatible alias
 
+// Threshold rules for three-way fare reconciliation and reader-gap checks
+const RECONCILIATION_RULES = {
+  paxWarnPct: 8,
+  paxFlagPct: 15,
+  paxFlagAbs: 10,
+  cashWarnPct: 10,
+  cashFlagPct: 18,
+  afcsOfflineWarnMin: 10,
+  afcsOfflineFlagMin: 20,
+};
+
+// Sample AFCS + PAO CSV export for quick testing and demos
+const SAMPLE_RECONCILIATION_CSV = [
+  'unit,shift,afcs_taps,afcs_revenue,cash_pax,cash_remitted,passenger_count,student_checkins,afcs_offline_mins',
+  'JP-101,PM Peak (16:00–20:00),45,630,33,485,79,30,0',
+  'JP-102,PM Peak (16:00–20:00),25,350,27,365,60,24,11',
+  'JP-107,PM Peak (16:00–20:00),11,154,29,340,62,31,25',
+].join('\n');
+
+/**
+ * Evaluates a shift reconciliation record across AFCS card taps, PAO cash tally,
+ * and independent passenger/student headcounts using neutral diagnostic signals.
+ * @param {Object} state - Application state (reads state.fare dynamically)
+ * @param {Object} record - Shift reconciliation entry
+ * @returns {Object} Evaluation metrics, severity, and neutral review reasons
+ */
+function evaluateFareReconciliation(state, record) {
+  const fareConfig = (state && state.fare) || DEFAULT_FARE_CONFIG;
+  const baseFare = Number(fareConfig.base) || 15;
+  const discPct = Number(fareConfig.disc) || 20;
+  const discFare = Math.round(baseFare * (1 - discPct / 100));
+
+  const afcsCardTaps = Math.max(0, Number(record.afcsCardTaps) || 0);
+  const afcsRevenue = Math.max(0, Number(record.afcsRevenue) || 0);
+  const cashPassengers = Math.max(0, Number(record.cashPassengers) || 0);
+  const cashRemitted = Math.max(0, Number(record.cashRemitted) || 0);
+  const passengerCount = Math.max(0, Number(record.passengerCount) || 0);
+  const studentCheckIns = Math.max(0, Number(record.studentCheckIns) || 0);
+  const afcsOfflineMins = Math.max(0, Number(record.afcsOfflineMins) || 0);
+
+  const recordedPassengers = afcsCardTaps + cashPassengers;
+  const passengerVariance = passengerCount - recordedPassengers;
+  const passengerVariancePct =
+    passengerCount > 0 ? (Math.abs(passengerVariance) / passengerCount) * 100 : 0;
+
+  const expectedCash = Math.round(cashPassengers * baseFare);
+  const cashShortfall = Math.max(0, expectedCash - cashRemitted);
+  const cashVariancePct =
+    expectedCash > 0 ? (cashShortfall / expectedCash) * 100 : 0;
+
+  const estimatedGapPhp = Math.max(0, passengerVariance) * discFare + cashShortfall;
+
+  const reasons = [];
+  let hasFlag = false;
+  let hasWarn = false;
+
+  // 1. Passenger headcount vs recorded fares (card + cash)
+  if (
+    passengerVariance >= RECONCILIATION_RULES.paxFlagAbs ||
+    (passengerVariance > 0 && passengerVariancePct >= RECONCILIATION_RULES.paxFlagPct)
+  ) {
+    hasFlag = true;
+    reasons.push(
+      `Unrecorded headcount variance: ${passengerVariance} pax (${passengerVariancePct.toFixed(
+        1
+      )}% above recorded fares)`
+    );
+  } else if (
+    passengerVariance > 0 &&
+    passengerVariancePct >= RECONCILIATION_RULES.paxWarnPct
+  ) {
+    hasWarn = true;
+    reasons.push(
+      `Moderate headcount variance: ${passengerVariance} pax (${passengerVariancePct.toFixed(
+        1
+      )}% above recorded fares)`
+    );
+  }
+
+  // 2. PAO cash tally vs expected cash based on base fare
+  if (cashVariancePct >= RECONCILIATION_RULES.cashFlagPct) {
+    hasFlag = true;
+    reasons.push(
+      `Cash remittance variance: ₱${cashShortfall} below expected ₱${expectedCash} (${cashVariancePct.toFixed(
+        1
+      )}%)`
+    );
+  } else if (cashVariancePct >= RECONCILIATION_RULES.cashWarnPct) {
+    hasWarn = true;
+    reasons.push(
+      `Minor cash tally variance: ₱${cashShortfall} below expected ₱${expectedCash} (${cashVariancePct.toFixed(
+        1
+      )}%)`
+    );
+  }
+
+  // 3. AFCS reader downtime / potential tamper check
+  if (afcsOfflineMins >= RECONCILIATION_RULES.afcsOfflineFlagMin) {
+    hasFlag = true;
+    reasons.push(
+      `Tamper / Reader check: AFCS reader offline for ${afcsOfflineMins} min`
+    );
+  } else if (afcsOfflineMins >= RECONCILIATION_RULES.afcsOfflineWarnMin) {
+    hasWarn = true;
+    reasons.push(
+      `Reader connectivity check: AFCS reader offline for ${afcsOfflineMins} min`
+    );
+  }
+
+  // 4. Independent student check-in consistency check
+  if (studentCheckIns > recordedPassengers) {
+    hasFlag = true;
+    reasons.push(
+      `Verified student check-ins exceed total recorded fares (${studentCheckIns} vs ${recordedPassengers})`
+    );
+  }
+
+  const hasTamperSignal =
+    afcsOfflineMins >= RECONCILIATION_RULES.afcsOfflineFlagMin ||
+    studentCheckIns > recordedPassengers;
+
+  let severity = 'Matched';
+  let label = 'Matched';
+  let col = 'ok';
+
+  if (hasFlag) {
+    severity = 'Flagged';
+    label = 'Review Flagged';
+    col = 'er';
+  } else if (hasWarn) {
+    severity = 'Review';
+    label = 'Check Recommended';
+    col = 'wa';
+  }
+
+  return {
+    recordedPassengers,
+    passengerVariance,
+    passengerVariancePct,
+    expectedCash,
+    cashShortfall,
+    cashVariancePct,
+    estimatedGapPhp,
+    hasTamperSignal,
+    severity,
+    label,
+    col,
+    reasons,
+  };
+}
+
+/**
+ * Parses AFCS + PAO shift CSV rows into reconciliation records.
+ * Expected columns:
+ * unit, shift, afcs_taps, afcs_revenue, cash_pax, cash_remitted, passenger_count [, student_checkins, afcs_offline_mins]
+ * @param {string} csvText - Raw CSV payload
+ * @param {Object} state - Current application state
+ * @returns {{ records: Array<Object>, errors: Array<string> }}
+ */
+function parseReconciliationCsv(csvText, state) {
+  const records = [];
+  const errors = [];
+
+  if (!csvText || !String(csvText).trim()) {
+    errors.push('CSV input is empty.');
+    return { records, errors };
+  }
+
+  const rawLines = String(csvText)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  if (!rawLines.length) {
+    errors.push('No CSV rows found.');
+    return { records, errors };
+  }
+
+  const vehicles = (state && state.vehicles) || [];
+  const routes = (state && state.routes) || [];
+  const defaultRouteId = routes[0] ? routes[0].id : 'r1';
+  const baseTimestamp = getCurrentTimestamp();
+
+  rawLines.forEach((line, idx) => {
+    const lineNum = idx + 1;
+    const cols = line.split(',').map((cell) => cell.trim());
+
+    // Skip header line if present
+    if (idx === 0 && cols[0] && cols[0].toLowerCase().startsWith('unit')) {
+      return;
+    }
+
+    if (cols.length < 7) {
+      errors.push(
+        `Line ${lineNum}: expected at least 7 columns (unit, shift, afcs_taps, afcs_revenue, cash_pax, cash_remitted, passenger_count).`
+      );
+      return;
+    }
+
+    const [
+      unitRaw,
+      shiftRaw,
+      tapsRaw,
+      afcsRevRaw,
+      cashPaxRaw,
+      cashRemRaw,
+      paxCountRaw,
+      studentRaw = '0',
+      offlineRaw = '0',
+    ] = cols;
+
+    if (!unitRaw || !shiftRaw) {
+      errors.push(`Line ${lineNum}: unit and shift are required.`);
+      return;
+    }
+
+    const numericValues = [
+      tapsRaw,
+      afcsRevRaw,
+      cashPaxRaw,
+      cashRemRaw,
+      paxCountRaw,
+      studentRaw === '' ? '0' : studentRaw,
+      offlineRaw === '' ? '0' : offlineRaw,
+    ].map((val) => Number(val));
+
+    if (numericValues.some((num) => !Number.isFinite(num) || num < 0)) {
+      errors.push(
+        `Line ${lineNum}: all numeric fare, count, and offline-minute fields must be non-negative numbers.`
+      );
+      return;
+    }
+
+    const [
+      afcsCardTaps,
+      afcsRevenue,
+      cashPassengers,
+      cashRemitted,
+      passengerCount,
+      studentCheckIns,
+      afcsOfflineMins,
+    ] = numericValues;
+
+    const matchedVehicle = vehicles.find(
+      (v) => v.unit && v.unit.toLowerCase() === unitRaw.toLowerCase()
+    );
+
+    records.push({
+      id: `rec_${baseTimestamp}_${lineNum}`,
+      vehicleId: matchedVehicle ? matchedVehicle.id : unitRaw,
+      unit: matchedVehicle ? matchedVehicle.unit : unitRaw,
+      routeId: matchedVehicle ? matchedVehicle.routeId : defaultRouteId,
+      shift: shiftRaw,
+      afcsCardTaps,
+      afcsRevenue,
+      cashPassengers,
+      cashRemitted,
+      passengerCount,
+      studentCheckIns,
+      afcsOfflineMins,
+      source: 'CSV Import',
+      status: 'Open',
+      at: baseTimestamp,
+    });
+  });
+
+  return { records, errors };
+}
+
 window.WaitLessLogic = {
   getRouteById,
   rt,
@@ -275,4 +544,8 @@ window.WaitLessLogic = {
   FD,
   TRAFFIC_FACTORS,
   TF,
+  RECONCILIATION_RULES,
+  SAMPLE_RECONCILIATION_CSV,
+  evaluateFareReconciliation,
+  parseReconciliationCsv,
 };

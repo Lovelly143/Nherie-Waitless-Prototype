@@ -78,178 +78,140 @@ function Commuter() {
   const [nameInput, setNameInput] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [showSplash, setShowSplash] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
-  const handleLogin = (userName) => {
-    if (userName) {
+  const activeUser = state.cuser || 'Guest Passenger';
+
+  const handleLogin = (userName, playSplash = false) => {
+    if (userName && playSplash) {
       setShowSplash(true);
       setTimeout(() => setShowSplash(false), 2600);
     }
+    setShowLoginModal(false);
     updateStoreState((prev) => ({ ...prev, cuser: userName }));
   };
 
-  // 1. Show animated splash screen on fresh login
+  // Optional animated splash screen when switching passenger profile
   if (state.cuser && showSplash) {
     return SplashWelcome(state.cuser, () => setShowSplash(false));
   }
 
-  // 2. If logged in, render user header and main commuter application
-  if (state.cuser) {
+  // Optional compact profile switcher modal
+  if (showLoginModal) {
     return h(
-      React.Fragment,
-      null,
+      'div',
+      { className: 'in', style: { paddingTop: 20 } },
       h(
         'div',
-        { className: 'in', style: { paddingBottom: 0 } },
+        { className: 'c', style: { textAlign: 'left', padding: '18px 20px' } },
         h(
           'div',
-          {
-            className: 'c row',
-            style: {
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--surface)',
-            },
-          },
-          h(
-            'span',
-            { style: { flex: 1, display: 'flex', alignItems: 'center', gap: 6 } },
-            h(Icons.Users, { size: 16, color: 'var(--brand-600)' }),
-            'Hi, ',
-            h('b', { style: { color: 'var(--brand-900)' } }, state.cuser)
-          ),
+          { className: 'row', style: { justifyContent: 'space-between', marginBottom: 10 } },
+          h('h3', { style: { fontSize: 15, margin: 0 } }, 'Passenger Profile'),
           h(
             'button',
             {
-              onClick: () => handleLogin(null),
+              onClick: () => setShowLoginModal(false),
+              style: { padding: '4px 10px', fontSize: 11.5 },
+            },
+            'Cancel'
+          )
+        ),
+        h('input', {
+          placeholder: 'Enter your name',
+          value: nameInput,
+          'aria-label': 'Your name',
+          style: { width: '100%', padding: '10px 14px', fontSize: 14 },
+          onChange: (e) => setNameInput(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter') document.getElementById('wl-login')?.click();
+          },
+        }),
+        errorMessage &&
+          h(
+            'div',
+            {
               style: {
-                padding: '4px 10px',
-                fontSize: 11.5,
-                borderRadius: 'var(--radius-full)',
-                color: 'var(--tx-muted)',
+                color: 'var(--er-primary)',
+                fontSize: 12,
+                marginTop: 6,
+                fontWeight: 600,
               },
             },
-            'Log out'
-          )
+            errorMessage
+          ),
+        h(
+          'button',
+          {
+            id: 'wl-login',
+            className: 'p',
+            style: { width: '100%', marginTop: 12, padding: '10px' },
+            onClick: () => {
+              if (nameInput.trim().length < 2) {
+                return setErrorMessage('Enter your name (at least 2 characters).');
+              }
+              setErrorMessage('');
+              handleLogin(nameInput.trim(), true);
+            },
+          },
+          'Continue as Passenger'
+        ),
+        h(
+          'button',
+          {
+            style: {
+              width: '100%',
+              marginTop: 8,
+              padding: '9px',
+              background: 'var(--surface-subtle)',
+            },
+            onClick: () => handleLogin('Guest Passenger', false),
+          },
+          'Use Guest Mode'
         )
-      ),
-      h(CommuterApp)
+      )
     );
   }
 
-  // 3. Login / Onboarding screen
+  // Immediate zero-friction Commuter App entry
   return h(
-    'div',
-    { className: 'in', style: { textAlign: 'center', paddingTop: 28 } },
-    // Glowing Emblem
+    React.Fragment,
+    null,
     h(
       'div',
-      {
-        className: 'logo',
-        style: {
-          width: 72,
-          height: 72,
-          fontSize: 36,
-          borderRadius: 22,
-          margin: '0 auto 12px',
-          boxShadow: '0 12px 30px rgba(37, 99, 235, 0.35)',
-        },
-      },
-      'W'
-    ),
-    h(
-      'h1',
-      {
-        style: {
-          margin: '0 0 4px',
-          fontSize: 28,
-          fontWeight: 800,
-          letterSpacing: '-0.03em',
-          color: 'var(--brand-900)',
-        },
-      },
-      'WaitLess'
-    ),
-    h(
-      'div',
-      { className: 'mu', style: { fontSize: 13.5, marginBottom: 16 } },
-      'Your Ride, Closer Than You Think.'
-    ),
-    // Login Card
-    h(
-      'div',
-      { className: 'c', style: { textAlign: 'left', padding: '18px 20px' } },
+      { className: 'in', style: { paddingBottom: 0 } },
       h(
-        'h3',
-        { style: { fontSize: 15, marginBottom: 12 } },
-        'Log in to continue'
-      ),
-      h('input', {
-        placeholder: 'Enter your name',
-        value: nameInput,
-        'aria-label': 'Your name',
-        style: { width: '100%', padding: '10px 14px', fontSize: 14 },
-        onChange: (e) => setNameInput(e.target.value),
-        onKeyDown: (e) => {
-          if (e.key === 'Enter') document.getElementById('wl-login')?.click();
+        'div',
+        {
+          className: 'c row',
+          style: {
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--surface)',
+          },
         },
-      }),
-      errorMessage &&
         h(
-          'div',
+          'span',
+          { style: { flex: 1, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 } },
+          h(Icons.Users, { size: 15, color: 'var(--brand-600)' }),
+          h('b', { style: { color: 'var(--brand-900)' } }, activeUser)
+        ),
+        h(
+          'button',
           {
+            onClick: () => setShowLoginModal(true),
             style: {
-              color: 'var(--er-primary)',
-              fontSize: 12,
-              marginTop: 6,
-              fontWeight: 600,
+              padding: '4px 10px',
+              fontSize: 11.5,
+              borderRadius: 'var(--radius-full)',
+              color: 'var(--tx-muted)',
             },
           },
-          errorMessage
-        ),
-      h(
-        'button',
-        {
-          id: 'wl-login',
-          className: 'p',
-          style: { width: '100%', marginTop: 12, padding: '10px' },
-          onClick: () => {
-            if (nameInput.trim().length < 2) {
-              return setErrorMessage('Enter your name (at least 2 characters).');
-            }
-            setErrorMessage('');
-            handleLogin(nameInput.trim());
-          },
-        },
-        'Continue to App'
-      ),
-      h(
-        'button',
-        {
-          style: {
-            width: '100%',
-            marginTop: 8,
-            padding: '9px',
-            background: 'var(--surface-subtle)',
-          },
-          onClick: () => handleLogin('Guest Passenger'),
-        },
-        'Explore as Guest'
+          'Sign in / Switch'
+        )
       )
     ),
-    // Highlights pills
-    h(
-      'div',
-      { className: 'row', style: { justifyContent: 'center', marginTop: 8 } },
-      h(Badge, { c: 'pr', icon: Icons.MapPin }, 'Find routes'),
-      h(Badge, { c: 'pr', icon: Icons.Clock }, 'Traffic ETAs'),
-      h(Badge, { c: 'pr', icon: Icons.Bus }, 'Seat info'),
-      h(Badge, { c: 'pr', icon: Icons.Bell }, 'Approaching alerts')
-    ),
-    h(
-      'div',
-      { className: 'mu', style: { marginTop: 10, fontSize: 11.5 } },
-      'Demo environment: No password or signup required. Simulated transit data is saved locally in this browser.'
-    )
+    h(CommuterApp)
   );
 }
 

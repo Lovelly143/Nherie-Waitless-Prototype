@@ -292,24 +292,46 @@ function PAO() {
           h('h3', null, 'Terminal Situation Summary'),
           h(
             'div',
-            { style: { fontSize: 13, lineHeight: 1.5, color: 'var(--tx-primary)' } },
-            (topDemandSpot
-              ? `${topDemandSpot.level} passenger demand queue at ${topDemandSpot.loc} with approx. ${topDemandSpot.count} waiting. `
-              : 'No crowd congestion hotspots detected. ') +
-              (heavyTrafficRoad
-                ? `Heavy road traffic along ${heavyTrafficRoad.road}. `
-                : 'No severe road slowdowns reported. ') +
-              `${operatingVehicles.length} vehicle unit(s) reporting live on this corridor.`
-          ),
-          h(CommNote)
+            { className: 'pao-summary-rows' },
+            h(
+              'div',
+              { className: 'row' },
+              h(Icons.Users, { size: 14, color: 'var(--brand-600)' }),
+              h('b', null, 'Demand:'),
+              h(
+                'span',
+                { className: 'mu' },
+                topDemandSpot
+                  ? `${topDemandSpot.loc} (${topDemandSpot.level} · ~${topDemandSpot.count} waiting)`
+                  : 'No hotspots'
+              )
+            ),
+            h(
+              'div',
+              { className: 'row' },
+              h(Icons.AlertTriangle, { size: 14, color: 'var(--wa-primary)' }),
+              h('b', null, 'Traffic:'),
+              h(
+                'span',
+                { className: 'mu' },
+                heavyTrafficRoad ? `Heavy on ${heavyTrafficRoad.road}` : 'Normal flow'
+              )
+            ),
+            h(
+              'div',
+              { className: 'row' },
+              h(Icons.Bus, { size: 14, color: 'var(--ok-primary)' }),
+              h('b', null, 'Active Units:'),
+              h('span', { className: 'mu' }, `${operatingVehicles.length} live on corridor`)
+            )
+          )
         ),
-        h(EtaCard, { rid: selectedRouteId }),
         h(
           'div',
           { className: 'c' },
           h('h3', null, 'Recent Ground Observations'),
           state.obs.length
-            ? state.obs.slice(0, 5).map((obs) =>
+            ? state.obs.slice(0, 3).map((obs) =>
                 h(
                   'div',
                   {

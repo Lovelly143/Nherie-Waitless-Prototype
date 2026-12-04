@@ -20,6 +20,14 @@ function initializeStoreState() {
         Array.isArray(parsed.vehicles) &&
         Array.isArray(parsed.routes)
       ) {
+        if (!Array.isArray(parsed.reconciliation)) {
+          parsed.reconciliation = createInitialSeedData().reconciliation;
+        }
+        if (parsed.uiVersion !== 2) {
+          parsed.mode = 'o';
+          parsed.phone = false;
+          parsed.uiVersion = 2;
+        }
         return parsed;
       }
     }
@@ -84,7 +92,11 @@ window.addEventListener('storage', (event) => {
   if (event.key === STORAGE_KEY) {
     try {
       if (event.newValue) {
-        storeState = JSON.parse(event.newValue);
+        const parsed = JSON.parse(event.newValue);
+        if (!Array.isArray(parsed.reconciliation)) {
+          parsed.reconciliation = createInitialSeedData().reconciliation;
+        }
+        storeState = parsed;
         S = storeState;
         subscribers.forEach((callback) => callback());
       }
@@ -132,6 +144,20 @@ const StoreActions = {
   },
   toggleLink() {
     updateStoreState((prev) => ({ ...prev, link: !prev.link }));
+  },
+  addReconciliationRecord(record) {
+    updateStoreState((prev) => ({
+      ...prev,
+      reconciliation: [record, ...(prev.reconciliation || [])],
+    }));
+  },
+  updateReconciliationRecord(id, patch) {
+    updateStoreState((prev) => ({
+      ...prev,
+      reconciliation: (prev.reconciliation || []).map((rec) =>
+        rec.id === id ? { ...rec, ...patch } : rec
+      ),
+    }));
   },
 };
 

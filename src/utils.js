@@ -177,6 +177,21 @@ const Icons = {
     { tag: 'line', x1: 9, y1: 8, x2: 15, y2: 8 },
     { tag: 'line', x1: 17, y1: 16, x2: 23, y2: 16 },
   ]),
+  ShieldAlert: createSvgIcon([
+    { tag: 'path', d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' },
+    { tag: 'line', x1: 12, y1: 8, x2: 12, y2: 12 },
+    { tag: 'line', x1: 12, y1: 16, x2: 12.01, y2: 16 },
+  ]),
+  Upload: createSvgIcon([
+    { tag: 'path', d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' },
+    { tag: 'polyline', points: '17 8 12 3 7 8' },
+    { tag: 'line', x1: 12, y1: 3, x2: 12, y2: 15 },
+  ]),
+  Info: createSvgIcon([
+    { tag: 'circle', cx: 12, cy: 12, r: 10 },
+    { tag: 'line', x1: 12, y1: 16, x2: 12, y2: 12 },
+    { tag: 'line', x1: 12, y1: 8, x2: 12.01, y2: 8 },
+  ]),
 };
 
 // Attach to global scope for classic script access

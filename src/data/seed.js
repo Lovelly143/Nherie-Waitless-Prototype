@@ -360,21 +360,122 @@ function createInitialSeedData() {
       at: timestamp - 200000,
       status: 'Open',
     },
+    {
+      id: 'a4',
+      type: 'Fare Variance',
+      vehicleId: 'v4',
+      msg: 'JP-104 shift shows 18-passenger reconciliation variance and 24 min AFCS reader gap — review recommended.',
+      sev: 'High',
+      at: timestamp - 450000,
+      status: 'Open',
+    },
+  ];
+
+  // Three-way fare reconciliation logs (AFCS taps vs PAO cash tally vs independent headcount)
+  const reconciliation = [
+    {
+      id: 'rec1',
+      vehicleId: 'v1',
+      unit: 'JP-101',
+      routeId: 'r1',
+      shift: 'AM Peak (06:00–10:00)',
+      afcsCardTaps: 42,
+      afcsRevenue: 588,
+      cashPassengers: 36,
+      cashRemitted: 520,
+      passengerCount: 79,
+      studentCheckIns: 31,
+      afcsOfflineMins: 0,
+      source: 'AFCS + PAO Tally',
+      status: 'Open',
+      at: timestamp - 1800000,
+    },
+    {
+      id: 'rec2',
+      vehicleId: 'v2',
+      unit: 'JP-102',
+      routeId: 'r2',
+      shift: 'AM Peak (06:00–10:00)',
+      afcsCardTaps: 28,
+      afcsRevenue: 392,
+      cashPassengers: 24,
+      cashRemitted: 330,
+      passengerCount: 60,
+      studentCheckIns: 26,
+      afcsOfflineMins: 0,
+      source: 'AFCS + PAO Tally',
+      status: 'Open',
+      at: timestamp - 1400000,
+    },
+    {
+      id: 'rec3',
+      vehicleId: 'v3',
+      unit: 'JP-103',
+      routeId: 'r3',
+      shift: 'Midday (10:00–14:00)',
+      afcsCardTaps: 35,
+      afcsRevenue: 490,
+      cashPassengers: 29,
+      cashRemitted: 420,
+      passengerCount: 65,
+      studentCheckIns: 22,
+      afcsOfflineMins: 0,
+      source: 'AFCS + PAO Tally',
+      status: 'Cleared',
+      at: timestamp - 2400000,
+    },
+    {
+      id: 'rec4',
+      vehicleId: 'v4',
+      unit: 'JP-104',
+      routeId: 'r4',
+      shift: 'AM Peak (06:00–10:00)',
+      afcsCardTaps: 14,
+      afcsRevenue: 196,
+      cashPassengers: 31,
+      cashRemitted: 370,
+      passengerCount: 63,
+      studentCheckIns: 28,
+      afcsOfflineMins: 24,
+      source: 'AFCS + PAO Tally',
+      status: 'Open',
+      at: timestamp - 450000,
+    },
+    {
+      id: 'rec5',
+      vehicleId: 'v6',
+      unit: 'JP-106',
+      routeId: 'r2',
+      shift: 'Midday (10:00–14:00)',
+      afcsCardTaps: 19,
+      afcsRevenue: 266,
+      cashPassengers: 40,
+      cashRemitted: 510,
+      passengerCount: 66,
+      studentCheckIns: 24,
+      afcsOfflineMins: 12,
+      source: 'AFCS + PAO Tally',
+      status: 'Open',
+      at: timestamp - 900000,
+    },
   ];
 
   return {
     v: 2, // Schema version
+    uiVersion: 2, // Clean workspace UI defaults
     routes,
     vehicles,
     sim: true, // Simulation loop active
-    link: true, // LoRaWAN simulated connectivity
-    mode: 'all', // Display view mode
+    link: true, // Existing Fleet GPS feed connectivity
+    mode: 'o', // Focused Cooperative Ops view by default
+    phone: false, // Clean full-width workspace (device bezels off by default)
     watch: [], // Passenger alert watches: Array<{ vid, p, pn, fired }>
     toasts: [], // In-app notification queue
     demand,
     traffic,
     obs,
     alerts,
+    reconciliation,
   };
 }
 
